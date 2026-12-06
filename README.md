@@ -10,8 +10,6 @@ Execution et debogage du fichier `.asm` actif :
  sorties du programme s'affichent dans le terminal « RARS (execution) » ; les
  reponses aux syscalls de lecture (5, 8, 12...) se tapent dans ce terminal,
  Ctrl+C arrete l'execution ;
-- « Ouvrir dans l'interface graphique » : lance RARS en processus detache, ses
- fenetres s'ouvrent independamment ;
 - affichage des registres entiers et virgule flottante dans un panneau webview,
  avec les valeurs modifiees mises en evidence ;
 - pas-a-pas instruction par instruction, reprise, pause, arret, pas-a-pas
@@ -51,7 +49,6 @@ Dans les reglages VSCodium, renseignez :
 ## Commandes
 
 - `RARS: Executer le fichier actif`
-- `RARS: Ouvrir dans l'interface graphique`
 - `RARS: Choisir le fichier JAR`
 - `RARS: Deboguer le fichier actif` — assemble puis ouvre le panneau de debogage
 - `RARS: Pas a pas (instruction suivante)` — F10

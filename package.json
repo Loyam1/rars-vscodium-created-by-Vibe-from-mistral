@@ -2,7 +2,7 @@
   "name": "rars-vscodium",
   "displayName": "RARS for VSCodium",
   "description": "Execute RISC-V assembly with RARS from VSCodium.",
-  "version": "1.2.0",
+  "version": "1.2.2",
   "publisher": "Loyam1",
   "license": "MIT",
   "repository": {
@@ -18,7 +18,6 @@
   "activationEvents": [
     "onStartupFinished",
     "onCommand:rarsVscodium.runActiveFile",
-    "onCommand:rarsVscodium.openGui",
     "onCommand:rarsVscodium.configureJar",
     "onCommand:rarsVscodium.debugActiveFile",
     "onCommand:rarsVscodium.debugStep",
@@ -36,11 +35,6 @@
         "command": "rarsVscodium.runActiveFile",
         "title": "RARS: Executer le fichier actif",
         "icon": "$(play)"
-      },
-      {
-        "command": "rarsVscodium.openGui",
-        "title": "RARS: Ouvrir dans l'interface graphique",
-        "icon": "$(window)"
       },
       {
         "command": "rarsVscodium.configureJar",
@@ -115,11 +109,6 @@
           "command": "rarsVscodium.runActiveFile",
           "when": "resourceExtname == .asm",
           "group": "navigation@1"
-        },
-        {
-          "command": "rarsVscodium.openGui",
-          "when": "resourceExtname == .asm",
-          "group": "navigation@2"
         },
         {
           "command": "rarsVscodium.debugActiveFile",

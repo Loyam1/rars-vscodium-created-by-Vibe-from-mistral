@@ -127,8 +127,22 @@ public class RarsBridge {
             }
         };
         protocolOut = new PrintStream(new BufferedOutputStream(rawOut, 1 << 16), false);
-        programStdout = new PrintStream(new ProgramOutputProxy("out"), true, StandardCharsets.UTF_8);
-        programStderr = new PrintStream(new ProgramOutputProxy("err"), true, StandardCharsets.UTF_8);
+        // RARS ferme les flux SystemIO a chaque fin de simulation (Simulator
+        // appelle SystemIO.resetFiles), ce qui fermerait System.out : sans cet
+        // override, la deuxieme execution n'afficherait plus rien. On garde le
+        // flux ouvert, seul un flush est fait.
+        programStdout = new PrintStream(new ProgramOutputProxy("out"), true, StandardCharsets.UTF_8) {
+            @Override
+            public void close() {
+                flush();
+            }
+        };
+        programStderr = new PrintStream(new ProgramOutputProxy("err"), true, StandardCharsets.UTF_8) {
+            @Override
+            public void close() {
+                flush();
+            }
+        };
         System.setOut(programStdout);
         System.setErr(programStderr);
 
@@ -267,6 +281,12 @@ public class RarsBridge {
                 }
             }
 
+            // Relance : les registres entiers et flottants ainsi que le code
+            // de sortie repartent de zero (la memoire est deja neuve via
+            // simulationMemory, le PC est reinitialise ci-dessous).
+            RegisterFile.resetRegisters();
+            FloatingPointRegisterFile.resetRegisters();
+            Globals.exitCode = 0;
             RegisterFile.initializeProgramCounter(true);
             // Comme RunAssembleAction dans la GUI : necessaire pour que le
             // BackStepper enregistre les restaurations (bouton Precedent).

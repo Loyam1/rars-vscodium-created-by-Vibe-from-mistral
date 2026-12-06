@@ -1,5 +1,4 @@
 import * as path from "node:path";
-import { spawn } from "node:child_process";
 import * as vscode from "vscode";
 import { RarsBridge, type RarsEvent } from "./rarsBridge";
 import { RarsDebugPanel } from "./debugPanel";
@@ -20,9 +19,8 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     session,
     runner,
-    vscode.commands.registerCommand("rarsVscodium.configureJar", configureJar),
     vscode.commands.registerCommand("rarsVscodium.runActiveFile", () => runner.run()),
-    vscode.commands.registerCommand("rarsVscodium.openGui", () => openGui()),
+    vscode.commands.registerCommand("rarsVscodium.configureJar", configureJar),
     vscode.commands.registerCommand("rarsVscodium.debugActiveFile", () => session.start()),
     vscode.commands.registerCommand("rarsVscodium.debugStep", () => session.step()),
     vscode.commands.registerCommand("rarsVscodium.debugContinue", () => session.continueRun()),
@@ -50,33 +48,6 @@ async function configureJar(): Promise<void> {
   await vscode.workspace
     .getConfiguration(CONFIGURATION_SECTION)
     .update("jarPath", choice[0].fsPath, vscode.ConfigurationTarget.Workspace);
-}
-
-/**
- * Interface graphique de RARS : processus Java detache, ses fenetres sont
- * maitresses de leur propre sortie — pas de terminal a gerer.
- */
-async function openGui(): Promise<void> {
-  const editor = vscode.window.activeTextEditor;
-  if (!editor) {
-    void vscode.window.showErrorMessage("Ouvrez un fichier assembleur RISC-V avant de lancer RARS.");
-    return;
-  }
-
-  await editor.document.save();
-  const jarPath = await getJarPath();
-  if (!jarPath) {
-    return;
-  }
-
-  const javaPath = vscode.workspace
-    .getConfiguration(CONFIGURATION_SECTION)
-    .get<string>("javaPath", "java");
-  const child = spawn(javaPath, ["-jar", jarPath, editor.document.uri.fsPath], {
-    detached: true,
-    stdio: "ignore"
-  });
-  child.unref();
 }
 
 async function getJarPath(): Promise<string | undefined> {
@@ -269,10 +240,18 @@ class RarsSession implements vscode.Disposable {
   /**
    * Relance le programme du debut : reassemblage puis execution continue.
    * Le pont existant est reutilise s'il est vivant, sinon on redemarre tout.
+   * Le fichier principal est enregistre avant l'assemblage pour que les
+   * modifications du fichier actif soient bien recompilees.
    */
-  restartRun(): void {
+  async restartRun(): Promise<void> {
     this.console.clear();
     if (this.bridge?.alive && this.mainFile) {
+      const document = vscode.workspace.textDocuments.find(
+        (d) => d.uri.fsPath === this.mainFile
+      );
+      if (document?.isDirty) {
+        await document.save();
+      }
       this.pendingAutoContinue = true;
       this.panel.status("assemblage…");
       this.panel.setRunning(true);
@@ -471,6 +450,9 @@ class RarsSession implements vscode.Disposable {
         break;
       case "error":
         this.outputChannel.appendLine(`Pont : ${event.message}`);
+        // Commande refusee (ex. Precedent sans historique) : sinon le panneau
+        // resterait bloque en etat « execution en cours ».
+        this.panel.setRunning(false);
         break;
       case "speed":
         if (this.pendingSpeedIndex !== undefined && event.index !== this.pendingSpeedIndex) {

@@ -214,7 +214,9 @@ function webviewScript(): string {
     cont.textContent = running ? "Pause" : "Continuer";
     cont.disabled = terminated;
     document.getElementById("btn-step").disabled = running || terminated;
-    document.getElementById("btn-back").disabled = running || terminated;
+    // Precedent reste disponible apres la fin du programme : l'historique
+    // RARS permet encore de revenir en arriere sur les dernieres instructions.
+    document.getElementById("btn-back").disabled = running;
   }
   document.getElementById("btn-launch").onclick = () => {
     if (running) {
@@ -247,7 +249,7 @@ function webviewScript(): string {
     }
   };
   document.getElementById("btn-back").onclick = () => {
-    if (!running && !terminated) {
+    if (!running) {
       running = true;
       vs.postMessage({ command: "back" });
       refreshButtons();
