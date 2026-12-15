@@ -26,7 +26,13 @@ Execution et debogage du fichier `.asm` actif :
  la definition s'active quand l'execution atteint sa ligne, se met a jour a
  chaque pas (avant comme arriere) et s'affiche en survol dans l'editeur et le
  panneau. Les registres flottants sont couverts (`ft0`, `fs3`, `fa2` ou
- `f0`-`f31`).
+ `f0`-`f31`). A la fin de l'execution, la derniere attribution de chaque
+ registre reste active en survol ;
+- balise `# @pause` : un commentaire contenant `@pause` (une ou plusieurs
+ lignes) met l'execution en pause a son passage, avec une pastille ambre dans
+ la gouttiere ; le panneau affiche « pause (balise @pause) ». La balise est
+ prise en compte a l'assemblage (relocalisez-la avec Lancer ou F5 apres
+ edition).
 
 Le mode debogage fonctionne via un pont Java (`resources/bridge/RarsBridge.java`)
 qui pilote directement l'API de `rars.jar` (assembleur RISCVprogram, simulateur
@@ -61,6 +67,15 @@ Dans les reglages VSCodium, renseignez :
 Limites connues : un point d'arret pose sur l'instruction de depart ne
 declenche qu'apres la premiere instruction (le simulateur de RARS verifie les
 points d'arret apres chaque instruction).
+
+## Signaler un probleme
+
+Un bug, un crash ou un comportement inattendu ? Ouvrez une issue :
+
+https://github.com/Loyam1/rars-vscodium-created-by-Vibe-from-mistral/issues/new
+
+Precisez si possible la version de l'extension, celle de `rars.jar`, votre
+systeme d'exploitation et les etapes pour reproduire le probleme.
 
 ## Developpement
 

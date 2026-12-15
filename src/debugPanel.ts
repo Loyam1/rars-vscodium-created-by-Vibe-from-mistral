@@ -151,10 +151,12 @@ ${css}
 </head>
 <body>
   <div class="toolbar">
-    <button id="btn-launch">Lancer</button>
-    <button id="btn-cont">Continuer</button>
-    <button id="btn-step">Pas-a-pas</button>
-    <button id="btn-back">Precedent</button>
+    <button id="btn-launch" title="Lancer depuis le debut"></button>
+    <button id="btn-cont" title="Continuer l'execution"></button>
+    <button id="btn-step" title="Pas a pas (instruction suivante)"></button>
+    <button id="btn-back" title="Pas a pas arriere"></button>
+    <button id="btn-pause" title="Pause"></button>
+    <button id="btn-stop" title="Arreter la session de debogage"></button>
     <span id="status"></span>
   </div>
   <div class="speed">
@@ -168,7 +170,8 @@ ${css}
   <div id="fp" class="grid"></div>
   <p class="hint">Le texte du programme (sortie et reponses aux syscalls de lecture)
   s'affiche dans le terminal « RARS (console) ». Tapez une ligne puis Entree pour
-  repondre au programme. Ctrl+C arrete l'execution.</p>
+  repondre au programme. Ctrl+C arrete l'execution. Une balise <code># @pause</code>
+  en commentaire met l'execution en pause a son passage.</p>
   <script nonce="${nonce}">${script}</script>
 </body>
 </html>`;
@@ -180,8 +183,9 @@ function mainStyle(): string {
   :root { color-scheme: light dark; }
   body { font-family: sans-serif; font-size: 0.85em; margin: 8px; }
   .toolbar { display: flex; gap: 6px; align-items: baseline; margin-bottom: 6px; flex-wrap: wrap; }
-  button { padding: 2px 10px; cursor: pointer; }
-  button:disabled { opacity: 0.5; cursor: default; }
+  button { padding: 2px 7px; cursor: pointer; display: inline-flex;
+    align-items: center; justify-content: center; }
+  button svg { width: 16px; height: 16px; }
   #status { flex-basis: 100%; flex-shrink: 0; width: 100%; margin: 0; opacity: 0.8; }
   .speed { margin: 2px 0 8px; }
   #speed-label { text-align: center; margin: 0 0 2px; white-space: nowrap;
@@ -204,57 +208,35 @@ function mainStyle(): string {
 function webviewScript(): string {
   return `
   const vs = acquireVsCodeApi();
-  // Machine a etats des boutons : Lancer <-> Arreter, Continuer <-> Pause.
-  let running = false;
-  let terminated = false;
-  let waitingInput = false;
-  function refreshButtons() {
-    document.getElementById("btn-launch").textContent = running ? "Arreter" : "Lancer";
-    const cont = document.getElementById("btn-cont");
-    cont.textContent = running ? "Pause" : "Continuer";
-    cont.disabled = terminated;
-    document.getElementById("btn-step").disabled = running || terminated;
-    // Precedent reste disponible apres la fin du programme : l'historique
-    // RARS permet encore de revenir en arriere sur les dernieres instructions.
-    document.getElementById("btn-back").disabled = running;
+  // Boutons copies de la barre de titre de l'editeur : memes icones codicons,
+  // memes commandes, une action fixe par bouton (Lancer, Pas-a-pas, Continuer,
+  // Pas-a-pas arriere, Pause, Arreter).
+  const ICONS = {
+    play: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M4.74514 3.06414C4.41183 2.87665 4 3.11751 4 3.49993V12.5002C4 12.8826 4.41182 13.1235 4.74512 12.936L12.7454 8.43601C13.0852 8.24486 13.0852 7.75559 12.7454 7.56443L4.74514 3.06414ZM3 3.49993C3 2.35268 4.2355 1.63011 5.23541 2.19257L13.2357 6.69286C14.2551 7.26633 14.2551 8.73415 13.2356 9.30759L5.23537 13.8076C4.23546 14.37 3 13.6474 3 12.5002V3.49993Z"/></svg>',
+    stop: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12.5 3.5V12.5H3.5V3.5H12.5ZM12.5 2H3.5C2.672 2 2 2.672 2 3.5V12.5C2 13.328 2.672 14 3.5 14H12.5C13.328 14 14 13.328 14 12.5V3.5C14 2.672 13.328 2 12.5 2Z"/></svg>',
+    cont: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M14.578 7.149L7.578 2.186C7.397 2.058 7.198 2 7.003 2C6.484 2 6 2.411 6 3.002V13.003C6 13.594 6.485 14.005 7.004 14.005C7.201 14.005 7.403 13.946 7.585 13.815L14.585 8.777C15.142 8.376 15.139 7.546 14.579 7.15L14.578 7.149ZM7.5 12.027V3.969L13.14 7.968L7.5 12.027ZM3.5 2.75V13.25C3.5 13.664 3.164 14 2.75 14C2.336 14 2 13.664 2 13.25V2.75C2 2.336 2.336 2 2.75 2C3.164 2 3.5 2.336 3.5 2.75Z"/></svg>',
+    pause: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M5.5 2.75V13.25C5.5 13.664 5.164 14 4.75 14C4.336 14 4 13.664 4 13.25V2.75C4 2.336 4.336 2 4.75 2C5.164 2 5.5 2.336 5.5 2.75ZM11.25 2C10.836 2 10.5 2.336 10.5 2.75V13.25C10.5 13.664 10.836 14 11.25 14C11.664 14 12 13.664 12 13.25V2.75C12 2.336 11.664 2 11.25 2Z"/></svg>',
+    step: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M9.99993 13C9.99993 14.103 9.10293 15 7.99993 15C6.89693 15 5.99993 14.103 5.99993 13C5.99993 11.897 6.89693 11 7.99993 11C9.10293 11 9.99993 11.897 9.99993 13ZM13.2499 2C12.8359 2 12.4999 2.336 12.4999 2.75V4.027C11.3829 2.759 9.75993 2 7.99993 2C5.03293 2 2.47993 4.211 2.06093 7.144C2.00193 7.554 2.28793 7.934 2.69793 7.993C2.73393 7.999 2.76993 8.001 2.80493 8.001C3.17193 8.001 3.49293 7.731 3.54693 7.357C3.86093 5.159 5.77593 3.501 8.00093 3.501C9.52993 3.501 10.9199 4.264 11.7439 5.501H9.75093C9.33693 5.501 9.00093 5.837 9.00093 6.251C9.00093 6.665 9.33693 7.001 9.75093 7.001H13.2509C13.6649 7.001 14.0009 6.665 14.0009 6.251V2.751C14.0009 2.337 13.6649 2.001 13.2509 2.001L13.2499 2Z"/></svg>',
+    back: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M13.5 8.00023H3.70701L7.85301 3.85423C8.04801 3.65923 8.04801 3.34223 7.85301 3.14723C7.65801 2.95223 7.34101 2.95223 7.14601 3.14723L2.14601 8.14723C1.95101 8.34223 1.95101 8.65923 2.14601 8.85423L7.14601 13.8542C7.24401 13.9522 7.37201 14.0002 7.50001 14.0002C7.62801 14.0002 7.75601 13.9512 7.85401 13.8542C8.04901 13.6592 8.04901 13.3422 7.85401 13.1472L3.70801 9.00123H13.501C13.777 9.00123 14.001 8.77723 14.001 8.50123C14.001 8.22523 13.777 8.00123 13.501 8.00123L13.5 8.00023Z"/></svg>'
+  };
+  function setIcon(id, svg, title) {
+    const button = document.getElementById(id);
+    button.innerHTML = svg;
+    button.title = title;
   }
-  document.getElementById("btn-launch").onclick = () => {
-    if (running) {
-      vs.postMessage({ command: "stop" });
-    } else {
-      running = true;
-      terminated = false;
-      waitingInput = false;
-      vs.postMessage({ command: "launch" });
-    }
-    refreshButtons();
-  };
-  document.getElementById("btn-cont").onclick = () => {
-    if (running) {
-      if (waitingInput) {
-        statusEl.textContent = "pause prevue des que vous aurez repondu dans le terminal « RARS (console) »";
-      }
-      vs.postMessage({ command: "pause" });
-    } else {
-      running = true;
-      vs.postMessage({ command: "continue" });
-    }
-    refreshButtons();
-  };
-  document.getElementById("btn-step").onclick = () => {
-    if (!running && !terminated) {
-      running = true;
-      vs.postMessage({ command: "step" });
-      refreshButtons();
-    }
-  };
-  document.getElementById("btn-back").onclick = () => {
-    if (!running) {
-      running = true;
-      vs.postMessage({ command: "back" });
-      refreshButtons();
-    }
-  };
+  setIcon("btn-launch", ICONS.play, "Lancer depuis le debut");
+  setIcon("btn-step", ICONS.step, "Pas a pas (instruction suivante)");
+  setIcon("btn-cont", ICONS.cont, "Continuer l'execution");
+  setIcon("btn-back", ICONS.back, "Pas a pas arriere");
+  setIcon("btn-pause", ICONS.pause, "Pause");
+  setIcon("btn-stop", ICONS.stop, "Arreter la session de debogage");
+  let waitingInput = false;
+  document.getElementById("btn-launch").onclick = () => vs.postMessage({ command: "launch" });
+  document.getElementById("btn-step").onclick = () => vs.postMessage({ command: "step" });
+  document.getElementById("btn-cont").onclick = () => vs.postMessage({ command: "continue" });
+  document.getElementById("btn-back").onclick = () => vs.postMessage({ command: "back" });
+  document.getElementById("btn-pause").onclick = () => vs.postMessage({ command: "pause" });
+  document.getElementById("btn-stop").onclick = () => vs.postMessage({ command: "stop" });
   // Curseur de vitesse d'execution : indices de la table native RARS
   // (0 = 0.05 inst/sec le plus lent, dernier indice = vitesse maximale).
   let speedTable = [];
@@ -360,15 +342,10 @@ function webviewScript(): string {
       return;
     }
     if (m.type === "state") {
-      running = m.running;
-      terminated = false;
       statusEl.textContent = m.status;
-      refreshButtons();
       return;
     }
     if (m.type === "update") {
-      running = false;
-      terminated = !!m.terminated;
       waitingInput = false;
       lastRegs = m.registers || {};
       lastFp = m.fp || {};
@@ -381,6 +358,7 @@ function webviewScript(): string {
       }
       const reasons = {
         BREAKPOINT: "point d'arret",
+        PAUSE_TAG: "pause (balise @pause)",
         MAX_STEPS: "pas-a-pas",
         PAUSE: "en pause",
         STOP: "arrete",
@@ -393,7 +371,6 @@ function webviewScript(): string {
       statusEl.textContent = m.terminated
         ? base + (m.exitCode !== undefined ? " (code de sortie " + m.exitCode + ")" : "")
         : base + (m.line !== undefined ? " — ligne " + m.line : "");
-      refreshButtons();
       return;
     }
     if (m.type === "regs") {
@@ -418,6 +395,5 @@ function webviewScript(): string {
       return;
     }
   });
-  refreshButtons();
   `;
 }

@@ -8,6 +8,19 @@ import { RarsRunner, setBridgeResourcePath } from "./runner";
 
 const CONFIGURATION_SECTION = "rarsVscodium";
 
+const ISSUE_URL =
+  "https://github.com/Loyam1/rars-vscodium-created-by-Vibe-from-mistral/issues/new";
+
+function showReportableError(message: string): void {
+  void vscode.window
+    .showErrorMessage(message, "Signaler un probleme")
+    .then((choice) => {
+      if (choice === "Signaler un probleme") {
+        void vscode.env.openExternal(vscode.Uri.parse(ISSUE_URL));
+      }
+    });
+}
+
 const TERMINATION_REASONS = new Set(["NORMAL_TERMINATION", "CLIFF_TERMINATION", "EXCEPTION"]);
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -88,6 +101,8 @@ class RarsSession implements vscode.Disposable {
   private panel: RarsDebugPanel;
   private readonly console: RarsConsole;
   private readonly breakpoints = new Map<string, Set<number>>();
+  /** Lignes balisees « # @pause » par fichier (posees comme points d'arret). */
+  private readonly pauseMarkers = new Map<string, Set<number>>();
   private mainFile?: string;
   private pendingAutoContinue = false;
   private pendingSpeedIndex?: number;
@@ -100,6 +115,7 @@ class RarsSession implements vscode.Disposable {
   private readonly outputChannel: vscode.OutputChannel;
   private readonly currentLineDecoration: vscode.TextEditorDecorationType;
   private readonly breakpointDecoration: vscode.TextEditorDecorationType;
+  private readonly pauseMarkerDecoration: vscode.TextEditorDecorationType;
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.outputChannel = vscode.window.createOutputChannel("RARS");
@@ -115,6 +131,10 @@ class RarsSession implements vscode.Disposable {
     });
     this.breakpointDecoration = vscode.window.createTextEditorDecorationType({
       gutterIconPath: vscode.Uri.parse(this.breakpointIconUri()),
+      gutterIconSize: "contain"
+    });
+    this.pauseMarkerDecoration = vscode.window.createTextEditorDecorationType({
+      gutterIconPath: vscode.Uri.parse(this.pauseIconUri()),
       gutterIconSize: "contain"
     });
 
@@ -163,7 +183,10 @@ class RarsSession implements vscode.Disposable {
       }
     }, () => this.endSession());
 
-    vscode.window.onDidChangeActiveTextEditor(() => this.refreshBreakpointDecorations());
+    vscode.window.onDidChangeActiveTextEditor(() => {
+      this.refreshBreakpointDecorations();
+      this.refreshPauseDecorations();
+    });
     vscode.workspace.onDidChangeTextDocument((e) => {
       if (e.contentChanges.length > 0 && this.mainFile && e.document.uri.fsPath === this.mainFile) {
         // Les lignes du fichier change ne sont plus fiables : l'utilisateur
@@ -172,6 +195,9 @@ class RarsSession implements vscode.Disposable {
         // Etiquettes de registres : reflete immediatement les changements.
         this.lastLabelsLine = undefined;
         this.pushRegisterLabels();
+        // Balises @pause : l'affichage suit l'edition, la pose reelle sur le
+        // pont se refait a l'assemblage (les numeros de ligne ont bouge).
+        this.rescanPauseMarkers(e.document);
       }
     });
   }
@@ -206,9 +232,8 @@ class RarsSession implements vscode.Disposable {
       this.outputChannel.show(true);
       this.console.message("Session de debogage fermee.");
       this.panel.status("pont arrete");
-      this.executionLine = undefined;
-      this.lastLabelsLine = undefined;
-      this.pushRegisterLabels();
+      // Les etiquettes de registres restent actives (derniere attribution)
+      // apres la fermeture : executionPosition n'est pas effacee.
       void vscode.commands.executeCommand("setContext", "rarsVscodium.sessionActive", false);
     });
     this.bridge = newBridge;
@@ -292,6 +317,14 @@ class RarsSession implements vscode.Disposable {
     }
     const file = editor.document.uri.fsPath;
     const line = editor.selection.active.line + 1;
+    // Une ligne balisee « @pause » s'arrete deja : basculer un point d'arret
+    // ici retirerait la pause du pont jusqu'au prochain assemblage.
+    if (this.pauseMarkers.get(file)?.has(line)) {
+      void vscode.window.showInformationMessage(
+        "Cette ligne porte une balise # @pause : l'execution s'y arrete deja."
+      );
+      return;
+    }
     const lines = this.breakpoints.get(file) ?? new Set<number>();
     if (lines.has(line)) {
       lines.delete(line);
@@ -314,6 +347,7 @@ class RarsSession implements vscode.Disposable {
     this.console.dispose();
     this.currentLineDecoration.dispose();
     this.breakpointDecoration.dispose();
+    this.pauseMarkerDecoration.dispose();
     this.outputChannel.dispose();
   }
 
@@ -328,6 +362,10 @@ class RarsSession implements vscode.Disposable {
     switch (event.type) {
       case "assembleOk":
         this.validLines = new Set(event.lines);
+        // Balises « # @pause » : posees comme points d'arret RARS sur les
+        // lignes qui contiennent une instruction (le pont vient de vider
+        // ses points d'arret au reassemblage).
+        this.applyPauseMarkers(event.lines);
         // Rejoue les points d'arret connus pour ce fichier sur le nouveau binaire.
         for (const line of this.breakpoints.get(this.mainFile ?? "") ?? []) {
           this.bridge?.toggleBreakpoint(line, true);
@@ -364,7 +402,13 @@ class RarsSession implements vscode.Disposable {
         break;
       case "breakpoints":
         if (this.mainFile) {
-          this.breakpoints.set(this.mainFile, new Set(event.lines));
+          // Les balises @pause passent aussi par les points d'arret RARS :
+          // elles ne doivent pas apparaitre comme points d'arret utilisateur.
+          const pauses = this.pauseMarkers.get(this.mainFile) ?? new Set<number>();
+          this.breakpoints.set(
+            this.mainFile,
+            new Set(event.lines.filter((line) => !pauses.has(line)))
+          );
           this.refreshBreakpointDecorations();
         }
         break;
@@ -378,11 +422,19 @@ class RarsSession implements vscode.Disposable {
       case "stopped": {
         const terminated = TERMINATION_REASONS.has(event.reason);
         this.lastRegsLine = undefined;
-        // Les etiquettes suivent la ligne d'arret (et s'effacent a la fin).
-        this.executionLine = terminated ? undefined : event.line ?? this.executionLine;
+        // Les etiquettes suivent la ligne d'arret et restent actives apres la
+        // fin de l'execution : le survol d'un registre garde sa derniere
+        // attribution (« t0="compteur" »).
+        this.executionLine = event.line ?? this.executionLine;
         this.pushRegisterLabels();
+        // Arret sur une balise @pause : affiche « pause (balise @pause) »
+        // plutot que « point d'arret ».
+        const atPauseTag =
+          event.reason === "BREAKPOINT" &&
+          typeof event.line === "number" &&
+          (this.pauseMarkers.get(this.mainFile ?? "")?.has(event.line) ?? false);
         this.panel.update({
-          reason: event.reason,
+          reason: atPauseTag ? "PAUSE_TAG" : event.reason,
           pc: event.pc,
           line: event.line,
           instruction: event.instruction,
@@ -433,9 +485,7 @@ class RarsSession implements vscode.Disposable {
         break;
       case "executionError":
         this.outputChannel.appendLine(`Erreur d'execution ligne ${event.line ?? "?"} : ${event.message}`);
-        void vscode.window.showErrorMessage(
-          `RARS : ${event.message} (ligne ${event.line ?? "?"})`
-        );
+        showReportableError(`RARS : ${event.message} (ligne ${event.line ?? "?"})`);
         this.panel.status("erreur d'execution");
         break;
       case "output":
@@ -505,6 +555,67 @@ class RarsSession implements vscode.Disposable {
   }
 
   /**
+   * Balises « # @pause » : un commentaire contenant @pause met l'execution
+   * en pause a son passage. Implementation : posees comme points d'arret
+   * RARS (l'arret est affiche « pause (balise @pause) » dans le panneau) et
+   * marquees par une pastille ambre distincte du point d'arret rouge.
+   */
+  private scanPauseTags(document: vscode.TextDocument): Set<number> {
+    const lines = new Set<number>();
+    for (let i = 0; i < document.lineCount; i++) {
+      // « # @pause » en commentaire ; @(non-mot) impose un separateur
+      // (espace ou #) devant, pour ignorer « not@pause » ou « x@pausey ».
+      if (/(?:#\s*|\s)@pause\b/i.test(document.lineAt(i).text)) {
+        lines.add(i + 1);
+      }
+    }
+    return lines;
+  }
+
+  /** Pose les balises du fichier principal sur le pont apres assemblage. */
+  private applyPauseMarkers(codeLines: number[]): void {
+    if (!this.mainFile) {
+      return;
+    }
+    const document = vscode.workspace.textDocuments.find(
+      (d) => d.uri.fsPath === this.mainFile
+    );
+    const tags = document ? this.scanPauseTags(document) : new Set<number>();
+    const withCode = new Set(codeLines);
+    const applied = new Set<number>();
+    for (const line of tags) {
+      if (withCode.has(line)) {
+        applied.add(line);
+        this.bridge?.toggleBreakpoint(line, true);
+      }
+    }
+    this.pauseMarkers.set(this.mainFile, applied);
+    this.refreshPauseDecorations();
+  }
+
+  /** Suivi d'edition : l'affichage se met a jour, la pose attend l'assemblage. */
+  private rescanPauseMarkers(document: vscode.TextDocument): void {
+    if (!this.mainFile || document.uri.fsPath !== this.mainFile) {
+      return;
+    }
+    this.pauseMarkers.set(this.mainFile, this.scanPauseTags(document));
+    this.refreshPauseDecorations();
+  }
+
+  private refreshPauseDecorations(): void {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || !this.mainFile || editor.document.uri.fsPath !== this.mainFile) {
+      return;
+    }
+    const lines = this.pauseMarkers.get(this.mainFile) ?? new Set<number>();
+    editor.setDecorations(
+      this.pauseMarkerDecoration,
+      [...lines].filter((line) => line <= editor.document.lineCount)
+        .map((line) => new vscode.Range(line - 1, 0, line - 1, 0))
+    );
+  }
+
+  /**
    * Envoie au panneau les etiquettes de registres actives a la ligne
    * d'execution : la derniere definition « t0="compteur" » placee a ou avant
    * cette ligne. Met aussi a jour la position utilisee par les survols.
@@ -536,6 +647,13 @@ class RarsSession implements vscode.Disposable {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">' +
       '<circle cx="8" cy="8" r="5" fill="#e5534b"/></svg>';
+    return `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
+  }
+
+  private pauseIconUri(): string {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">' +
+      '<circle cx="8" cy="8" r="5" fill="#dba010"/></svg>';
     return `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
   }
 }

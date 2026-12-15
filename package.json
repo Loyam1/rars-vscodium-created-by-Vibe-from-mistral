@@ -2,12 +2,15 @@
   "name": "rars-vscodium",
   "displayName": "RARS for VSCodium",
   "description": "Execute RISC-V assembly with RARS from VSCodium.",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "publisher": "Loyam1",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/Loyam1/rars-vscodium.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Loyam1/rars-vscodium-created-by-Vibe-from-mistral/issues/new"
   },
   "icon": "resources/icon.png",
   "keywords": ["risc-v", "assembly", "rars", "debugger", "simulator"],
