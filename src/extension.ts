@@ -168,6 +168,13 @@ class RarsSession implements vscode.Disposable {
             this.bridge?.setSpeed(message.index);
           }
           break;
+        case "mem":
+          // Lecture demandee par le panneau ; le pont lit aussi bien hors
+          // execution que pendant l'execution (memoire globale = simulation).
+          if (typeof message.address === "number" && typeof message.length === "number") {
+            this.bridge?.readMemory(message.address, message.length);
+          }
+          break;
         case "input":
           // Gardée pour compat : l'entree du programme passe desormais par le
           // terminal « RARS (console) ».
@@ -512,6 +519,9 @@ class RarsSession implements vscode.Disposable {
         } else {
           this.panel.setSpeed(event.index, event.table);
         }
+        break;
+      case "mem":
+        this.panel.setMemory(event.base, event.length, event.read, event.data);
         break;
     }
   }

@@ -93,6 +93,19 @@ export interface SpeedEvent {
   table: number[];
 }
 
+export interface MemEvent {
+  type: "mem";
+  /** Adresse de depart demandee. */
+  base: number;
+  /** Longueur demandee en octets. */
+  length: number;
+  /** Octets effectivement lus (lecture contigue : stoppee au premier
+   *  octet de segment non mappe). */
+  read: number;
+  /** Octets lus, deux chiffres hexadecimaux par octet. */
+  data: string;
+}
+
 export type RarsEvent =
   | AssembleOkEvent
   | AssembleErrorsEvent
@@ -103,7 +116,8 @@ export type RarsEvent =
   | ExecutionErrorEvent
   | OutputEvent
   | RarsErrorEvent
-  | SpeedEvent;
+  | SpeedEvent
+  | MemEvent;
 
 /**
  * Process Java qui pilote RARS (assembleur, pas-a-pas, points d'arret).
@@ -186,6 +200,14 @@ export class RarsBridge implements vscode.Disposable {
   /** Regle la vitesse d'execution continue (indice dans la table RARS). */
   setSpeed(index: number): void {
     this.write(`SPEED ${index}`);
+  }
+
+  /**
+   * Lit une plage de la memoire de simulation ; le pont emet un evenement mem.
+   * Sans effet pendant l'execution (le pont refuse la commande).
+   */
+  readMemory(address: number, length: number): void {
+    this.write(`MEM ${address.toString(16)} ${length}`);
   }
 
   pause(): void {

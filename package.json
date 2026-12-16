@@ -2,7 +2,7 @@
   "name": "rars-vscodium",
   "displayName": "RARS for VSCodium",
   "description": "Execute RISC-V assembly with RARS from VSCodium.",
-  "version": "1.3.5",
+  "version": "1.4.0",
   "publisher": "Loyam1",
   "license": "MIT",
   "repository": {

@@ -2,6 +2,27 @@
 
 Toutes les modifications notables de cette extension sont documentées dans ce
 fichier.
+## [1.4.0] - 2026
+
+### Ajouté
+
+- Section « Mémoire » dans le panneau de débogage, inspirée de la fenêtre
+  « Data Segment » de RARS : table d'adresses et de mots de 32 bits
+  (little-endian) avec colonne d'adresse et 4 colonnes de valeurs ;
+- Sélecteur de catégorie de mémoire : `.data`, `.extern`, `heap`, `gp`, `sp`,
+  `.text`, `MMIO` — pour `gp` et `sp`, la fenêtre est ancrée sur la valeur
+  courante du registre (la valeur la plus récemment empilée apparaît en
+  première ligne) ;
+- Options d'affichage par cases à cocher : adresses hexadécimales, valeurs
+  hexadécimales, ASCII (4 caractères par cellule) ;
+- Suivi de la mémoire au fur et à mesure de l'exécution : lecture possible
+  pendant l'exécution continue côté pont (sans échange d'instance mémoire) et
+  rafraîchissement périodique côté panneau, avec conservation de la position
+  de défilement ;
+- Registres entiers et flottants affichés côte à côte lorsque le panneau est
+  élargi ;
+- Section « Mémoire » ouverte par défaut.
+
 ## [1.3.5] - 2025
 
 ### Corrigé

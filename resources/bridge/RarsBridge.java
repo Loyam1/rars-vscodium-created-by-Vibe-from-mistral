@@ -20,6 +20,11 @@
 //                      40 = vitesse maximale, sans interaction) ; emet speed.
 //                      La cadence est geree par le pont ; PAUSE/STOP sont
 //                      traites entre deux paquets d'instructions.
+//   MEM <adresse> <n>  lire n octets de la memoire de simulation a partir de
+//                      l'adresse (hexadecimale) ; emet mem {base, length,
+//                      read, data}. Possible aussi pendant l'execution : la
+//                      memoire globale de RARS est alors celle de la
+//                      simulation, la lecture se fait directement.
 //   QUIT               fermer le pont
 //
 // Evenements :
@@ -29,6 +34,8 @@
 //   breakpoints {lines:[...]}
 //   stopped {reason, pc, line, file, exitCode, registers:{...}, fp:{...}}
 //   regs {waitingInput, registers:{...}, fp:{...}}   positions pendant l'execution
+//   mem {base, length, read, data}   plage memoire lue (data en hexa, lecture
+//                      contigue : read < length si un octet est inaccessible)
 //
 // fp est une table nom -> {bits, value} : bits = valeur brute en hexa
 // (8 chiffres pour un float, 16 pour un double), value = valeur interpretee.
@@ -221,6 +228,18 @@ public class RarsBridge {
                 }
             }
             sendError("Commande SPEED invalide : " + line);
+            return;
+        }
+        if (line.startsWith("MEM ")) {
+            String[] parts = line.split("\\s+");
+            if (parts.length == 3) {
+                try {
+                    readMemory(Long.parseLong(parts[1], 16), Integer.parseInt(parts[2]));
+                    return;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            sendError("Commande MEM invalide : " + line);
             return;
         }
         switch (line) {
@@ -816,6 +835,87 @@ public class RarsBridge {
         }
         return "{\"type\":\"speed\",\"index\":" + index
             + ",\"table\":[" + table + "]}";
+    }
+
+    // ------------------------------------------------------------------ lecture memoire
+
+    /**
+     * Commande MEM <adresse-hex> <octets> : lit une plage de la memoire de
+     * simulation et emet un evenement mem. La lecture est contigue : on
+     * s'arrete au premier octet non accessible (segment non mappe), read
+     * indique combien d'octets ont ete obtenus.
+     *
+     * Pendant l'execution, la memoire globale de RARS EST la memoire de
+     * simulation (le thread de simulation l'a installee dans doRun) : on lit
+     * directement, sans Memory.swapInstance — un echange d'instance pendant
+     * que le thread de simulation tourne risque de lui faire lire la
+     * mauvaise instance. Au tout debut d'une execution, la fenetre entre le
+     * drapeau running et l'installation de la memoire peut donner une lecture
+     * vide : le rafraichissement periodique suivant la corrige. Hors
+     * execution, la memoire globale n'est pas celle de la simulation : un
+     * echange temporaire est necessaire (sans risque, le lecteur de commandes
+     * est unique et aucun thread de simulation n'est actif).
+     */
+    private static synchronized void readMemory(long address, int length) {
+        if (mainProgram == null || !programReady || simulationMemory == null) {
+            sendError("Aucun programme assemblé : envoyez AS d'abord.");
+            return;
+        }
+        if (length <= 0) {
+            length = 128;
+        }
+        if (length > 4096) {
+            length = 4096;
+        }
+        StringBuilder hex = new StringBuilder();
+        int read;
+        if (running) {
+            read = readRange(address, length, hex);
+        } else {
+            Memory keep = Memory.swapInstance(simulationMemory);
+            try {
+                read = readRange(address, length, hex);
+            } finally {
+                Memory.swapInstance(keep);
+            }
+        }
+        sendEvent("{\"type\":\"mem\",\"base\":" + address + ",\"length\":" + length
+            + ",\"read\":" + read + ",\"data\":\"" + hex + "\"}");
+    }
+
+    /** Lit la plage octet par octet (lecture contigue) dans l'instance courante. */
+    private static int readRange(long address, int length, StringBuilder hex) {
+        int read = 0;
+        for (int i = 0; i < length; i++) {
+            try {
+                int b = readByte((int) (address + i));
+                hex.append(String.format("%02X", b & 0xFF));
+                read++;
+            } catch (Exception e) {
+                break;
+            }
+        }
+        return read;
+    }
+
+    /**
+     * Lit un octet de la memoire de simulation. Le segment texte est un cas
+     * a part : Memory.get* refuse les lectures de donnees dans le texte
+     * (« Cannot read directly from text segment »), mais l'octet se trouve
+     * dans le code binaire de l'instruction assemblee a cette adresse
+     * (memoire little-endian : l'octet le plus bas est le poids faible du mot).
+     */
+    private static int readByte(int address) throws Exception {
+        if (address >= Memory.textBaseAddress && address <= Memory.textLimitAddress) {
+            int wordAddress = address & ~3;
+            ProgramStatement stmt = addressToStatement.get(wordAddress);
+            if (stmt == null) {
+                throw new RuntimeException("instruction non assemblee a 0x" + Integer.toHexString(wordAddress));
+            }
+            int offset = address - wordAddress;
+            return (stmt.getBinaryStatement() >>> (offset * 8)) & 0xFF;
+        }
+        return Memory.getInstance().getByte(address);
     }
 
     // ------------------------------------------------------------------ evenements

@@ -2,10 +2,13 @@ import * as vscode from "vscode";
 import { FpRegister } from "./rarsBridge";
 
 interface PanelMessage {
-  command: "launch" | "continue" | "pause" | "stop" | "step" | "back" | "input" | "openLine" | "speed";
+  command: "launch" | "continue" | "pause" | "stop" | "step" | "back" | "input" | "openLine" | "speed" | "mem";
   text?: string;
   line?: number;
   index?: number;
+  /** Lecture memoire demandee par le panneau (adresse hexadecimale). */
+  address?: number;
+  length?: number;
 }
 
 /**
@@ -78,6 +81,11 @@ export class RarsDebugPanel implements vscode.Disposable {
   /** Position du curseur de vitesse et table des vitesses recues du pont. */
   setSpeed(index: number, table: number[]): void {
     this.postMessage({ type: "speed", index, table });
+  }
+
+  /** Contenu memoire lu par le pont (commande MEM), pour la section Memoire. */
+  setMemory(base: number, length: number, read: number, data: string): void {
+    this.postMessage({ type: "mem", base, length, read, data });
   }
 
   update(
@@ -170,10 +178,38 @@ ${css}
     <input id="speed-slider" type="range" min="0" max="40" step="1" value="40" aria-label="Vitesse d'execution">
   </div>
   <div id="current" class="current"></div>
-  <h2>Registres entiers</h2>
-  <div id="regs" class="grid"></div>
-  <h2>Registres virgule flottante (bits / valeur)</h2>
-  <div id="fp" class="grid"></div>
+  <div class="regs-cols">
+    <section>
+      <h2>Registres entiers</h2>
+      <div id="regs" class="grid"></div>
+    </section>
+    <section>
+      <h2>Registres virgule flottante (bits / valeur)</h2>
+      <div id="fp" class="grid"></div>
+    </section>
+  </div>
+  <div class="mem-section">
+    <h2 id="mem-header" class="mem-header">Memoire <span id="mem-arrow" class="mem-arrow"></span></h2>
+    <div id="mem-body">
+      <div class="mem-controls">
+        <select id="mem-segment" aria-label="Categorie de memoire">
+          <option value="10010000" selected>.data</option>
+          <option value="10000000">.extern</option>
+          <option value="10040000">heap</option>
+          <option value="gp">gp</option>
+          <option value="sp">sp</option>
+          <option value="00400000">.text</option>
+          <option value="ffff0000">MMIO</option>
+        </select>
+        <label><input type="checkbox" id="mem-hexaddr"> Adresses hexadecimales</label>
+        <label><input type="checkbox" id="mem-hexval"> Valeurs hexadecimales</label>
+        <label><input type="checkbox" id="mem-ascii"> ASCII</label>
+      </div>
+      <div id="mem-scroll" class="mem-scroll">
+        <table id="mem" class="mem"></table>
+      </div>
+    </div>
+  </div>
   <p class="hint">Le texte du programme (sortie et reponses aux syscalls de lecture)
   s'affiche dans le terminal « RARS (console) ». Tapez une ligne puis Entree pour
   repondre au programme. Ctrl+C arrete l'execution. Une balise <code># @pause</code>
@@ -202,6 +238,26 @@ function mainStyle(): string {
     padding: 4px 8px; margin: 4px 0; visibility: hidden; }
   h2 { font-size: 0.9em; margin: 10px 0 4px; }
   .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 14px; }
+  /* Panneau elargi : registres entiers et flottants cote a cote. La media
+     query s'applique a la largeur du webview, donc a celle du panneau. */
+  .regs-cols { display: grid; grid-template-columns: 1fr; gap: 0 28px; }
+  @media (min-width: 780px) { .regs-cols { grid-template-columns: 1fr 1fr; } }
+  .mem-header { cursor: pointer; user-select: none; }
+  .mem-arrow { opacity: 0.7; }
+  .mem-controls { display: flex; gap: 14px; align-items: baseline;
+    flex-wrap: wrap; margin-bottom: 4px; }
+  .mem-controls label { white-space: nowrap; }
+  .mem-scroll { overflow: auto; max-height: 340px;
+    border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35)); }
+  table.mem { border-collapse: collapse; font-family: monospace;
+    font-size: 0.95em; }
+  .mem th, .mem td { border: 1px solid rgba(128, 128, 128, 0.25);
+    padding: 1px 8px; white-space: nowrap; text-align: right; }
+  .mem th { position: sticky; top: 0; z-index: 1;
+    background: var(--vscode-editor-background, inherit);
+    font-weight: normal; text-align: center; }
+  .mem td.addr { opacity: 0.85; }
+  .mem td.empty { opacity: 0.35; }
   .cell { font-family: monospace; padding: 1px 4px; white-space: nowrap; }
   .cell.changed { background: rgba(255, 160, 0, 0.25); border-radius: 2px; }
   .name { opacity: 0.7; display: inline-block; min-width: 9ch; }
@@ -267,6 +323,160 @@ function webviewScript(): string {
     updateSpeedLabel();
     vs.postMessage({ command: "speed", index });
   });
+
+  // ---- Memoire ----
+  // Section repliable imitant la fenetre « Data Segment » de RARS : table
+  // Adresse + 4 mots de 32 bits par ligne (little-endian), categorie affichee
+  // (.data, .extern, heap, gp, sp, .text, MMIO) et options d'affichage
+  // (adresses/valeurs hexadecimales, ASCII). La barre de defilement verticale
+  // se deplace a l'interieur de la plage lue (4 Ko par demande).
+  const MEM_WINDOW = 4096; // octets lus par demande : 256 lignes de 4 mots
+  const MEM_ROW_WORDS = 4; // mots de 32 bits par ligne, comme RARS
+  let running = false;
+  // Section memoire ouverte par defaut.
+  let memOpen = true;
+  let memCategory = "10010000";
+  // Derniere reponse du pont : re-rendue telle quelle quand une option change.
+  let lastMem = null;
+  const memHeader = document.getElementById("mem-header");
+  const memBody = document.getElementById("mem-body");
+  const memArrow = document.getElementById("mem-arrow");
+  const memSegment = document.getElementById("mem-segment");
+  const memHexAddr = document.getElementById("mem-hexaddr");
+  const memHexVal = document.getElementById("mem-hexval");
+  const memAscii = document.getElementById("mem-ascii");
+  const memScroll = document.getElementById("mem-scroll");
+  const memEl = document.getElementById("mem");
+  function updateMemArrow() {
+    memArrow.textContent = memOpen ? "\u25BE" : "\u25B8";
+  }
+  updateMemArrow();
+  // Adresse de base de la categorie. Pour gp et sp, la fenetre est ancree sur
+  // la valeur courante du registre (comme la fenetre Data Segment de RARS) :
+  // elle demarre a sp, si bien que la valeur la plus recemment empilee
+  // apparait en premiere ligne de la table (la pile grandit vers le bas, les
+  // pousses successives descendent dans la table).
+  function memBaseAddress() {
+    if (memCategory === "gp" || memCategory === "sp") {
+      const reg = lastRegs[memCategory];
+      if (typeof reg !== "number") {
+        return null;
+      }
+      const value = reg < 0 ? reg + 4294967296 : reg;
+      return value & ~3;
+    }
+    return parseInt(memCategory, 16);
+  }
+  function requestMemory() {
+    // La lecture marche aussi pendant l'execution : le pont lit alors la
+    // memoire globale, deja celle de la simulation.
+    if (!memOpen) {
+      return;
+    }
+    const base = memBaseAddress();
+    if (base === null || Number.isNaN(base)) {
+      return;
+    }
+    vs.postMessage({ command: "mem", address: base, length: MEM_WINDOW });
+  }
+  memHeader.addEventListener("click", () => {
+    memOpen = !memOpen;
+    memBody.hidden = !memOpen;
+    updateMemArrow();
+    if (memOpen) {
+      requestMemory();
+    }
+  });
+  memSegment.addEventListener("change", () => {
+    memCategory = memSegment.value;
+    requestMemory();
+  });
+  // Changement d'option d'affichage : re-rendu immediat de la derniere plage.
+  for (const box of [memHexAddr, memHexVal, memAscii]) {
+    box.addEventListener("change", () => {
+      if (lastMem) {
+        renderMemory(lastMem);
+      }
+    });
+  }
+  // Filet de securite : demande periodique tant que la section est ouverte,
+  // independante des evenements regs du pont (le dedoublonnage des reponses
+  // identiques rend ce sondage sans cout visible quand rien ne change).
+  setInterval(() => {
+    if (memOpen) {
+      requestMemory();
+    }
+  }, 300);
+  // Mot de 32 bits little-endian a l'octet index, ou null si incomplet.
+  function memWord(bytes, read, index) {
+    if (index + 4 > read) {
+      return null;
+    }
+    return (bytes[index] | (bytes[index + 1] << 8) |
+        (bytes[index + 2] << 16) | (bytes[index + 3] << 24)) | 0;
+  }
+  function fmtAscii(bytes, read, index) {
+    let text = "";
+    for (let i = 0; i < 4; i++) {
+      const b = index + i < read ? bytes[index + i] : 0;
+      text += b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : ".";
+    }
+    return text;
+  }
+  function renderMemory(m) {
+    lastMem = m;
+    // Conserve la position de defilement : un rafraichissement ne doit pas
+    // ramener l'utilisateur en haut de la table.
+    const scrollTop = memScroll.scrollTop;
+    memEl.innerHTML = "";
+    const bytes = (m.data.match(/../g) || []).map((h) => parseInt(h, 16));
+    const read = Math.min(m.read, bytes.length);
+    const head = document.createElement("tr");
+    const thAddr = document.createElement("th");
+    thAddr.textContent = "Adresse";
+    head.appendChild(thAddr);
+    for (let c = 0; c < MEM_ROW_WORDS; c++) {
+      const th = document.createElement("th");
+      th.textContent = "Valeur (+" + c * 4 + ")";
+      head.appendChild(th);
+    }
+    memEl.appendChild(head);
+    for (let r = 0; r * MEM_ROW_WORDS * 4 < read; r++) {
+      const tr = document.createElement("tr");
+      const addrTd = document.createElement("td");
+      addrTd.className = "addr";
+      const addr = m.base + r * MEM_ROW_WORDS * 4;
+      addrTd.textContent = memHexAddr.checked
+        ? "0x" + addr.toString(16).toUpperCase().padStart(8, "0")
+        : String(addr);
+      tr.appendChild(addrTd);
+      for (let c = 0; c < MEM_ROW_WORDS; c++) {
+        const td = document.createElement("td");
+        const index = r * MEM_ROW_WORDS * 4 + c * 4;
+        const word = memWord(bytes, read, index);
+        if (word === null) {
+          td.className = "empty";
+        } else if (memAscii.checked) {
+          td.textContent = fmtAscii(bytes, read, index);
+        } else {
+          td.textContent = memHexVal.checked
+            ? "0x" + (word >>> 0).toString(16).toUpperCase().padStart(8, "0")
+            : String(word);
+        }
+        tr.appendChild(td);
+      }
+      memEl.appendChild(tr);
+    }
+    if (read === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = MEM_ROW_WORDS + 1;
+      td.textContent = "Adresse non lisible (segment non mappe).";
+      tr.appendChild(td);
+      memEl.appendChild(tr);
+    }
+    memScroll.scrollTop = scrollTop;
+  }
 
   // Noms ABI -> numero de registre xN (ordre RARS : zero ra sp gp tp t0 t1 t2 s0 s1 a0..a7 s2..s11 t3..t6)
   const INT_ORDER = ["zero","ra","sp","gp","tp","t0","t1","t2","s0","s1","a0","a1","a2","a3","a4","a5","a6","a7",
@@ -352,10 +562,15 @@ function webviewScript(): string {
       return;
     }
     if (m.type === "state") {
+      running = m.running === true;
       statusEl.textContent = m.status;
+      if (!running) {
+        requestMemory();
+      }
       return;
     }
     if (m.type === "update") {
+      running = false;
       waitingInput = false;
       lastRegs = m.registers || {};
       lastFp = m.fp || {};
@@ -381,6 +596,16 @@ function webviewScript(): string {
       statusEl.textContent = m.terminated
         ? base + (m.exitCode !== undefined ? " (code de sortie " + m.exitCode + ")" : "")
         : base + (m.line !== undefined ? " — ligne " + m.line : "");
+      requestMemory();
+      return;
+    }
+    if (m.type === "mem") {
+      // Reponse identique a la precedente : rien a re-rendre (evite de
+      // reconstruire la table a chaque battement du ticker sans changement).
+      if (!(lastMem && lastMem.base === m.base && lastMem.read === m.read
+          && lastMem.data === m.data)) {
+        renderMemory(m);
+      }
       return;
     }
     if (m.type === "regs") {
@@ -402,6 +627,9 @@ function webviewScript(): string {
         waitingInput = false;
         statusEl.textContent = "en execution…";
       }
+      // Rafraichit la memoire affichee a chaque position periodique, y
+      // compris pendant l'execution (suivi « au fur et a mesure »).
+      requestMemory();
       return;
     }
   });
