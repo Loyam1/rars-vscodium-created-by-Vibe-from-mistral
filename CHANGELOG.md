@@ -6,10 +6,6 @@ et le versionnage suit [SemVer](https://semver.org/).
 
 ## [1.3.1] - 2025
 
-### Ajouté
-
-- CI : publication sur Open VSX à la création d'une release GitHub.
-
 ### Corrigé
 
 - URL du dépôt dans `package.json` (renvoi vers le dépôt GitHub actuel).
