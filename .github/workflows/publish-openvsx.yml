@@ -1,0 +1,39 @@
+name: Publish to Open VSX
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compile
+        run: npm run compile
+
+      - name: Publish to Open VSX Registry
+        uses: HaaLeo/publish-vscode-extension@v2
+        id: publish
+        with:
+          pat: ${{ secrets.OPEN_VSX_TOKEN }}
+          registryUrl: https://open-vsx.org
+          publishTarget: openvsx
+          packageVsix: true
+          vsixPattern: '*.vsix'
+
+      - name: Attach VSIX to release
+        run: gh release upload "${{ github.event.release.tag_name }}" "${{ steps.publish.outputs.vsixPath }}" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
