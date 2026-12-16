@@ -1,8 +1,12 @@
 # Changelog
 
 Toutes les modifications notables de cette extension sont documentées dans ce
-fichier. Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/)
-et le versionnage suit [SemVer](https://semver.org/).
+fichier.
+## [1.3.2] - 2025
+
+Republication de la version 1.3.1 (numéro définitivement réservé sur Open VSX
+après suppression) : aucun changement fonctionnel, contenu identique à la
+1.3.1.
 
 ## [1.3.1] - 2025
 
