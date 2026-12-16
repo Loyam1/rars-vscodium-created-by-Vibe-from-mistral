@@ -30,6 +30,14 @@ export interface BreakpointRefusedEvent {
   message: string;
 }
 
+/** Registre flottant envoye par le pont : bits bruts en hexa + valeur interpretee. */
+export interface FpRegister {
+  /** Valeur brute : 8 chiffres hexa pour un float, 16 pour un double. */
+  bits: string;
+  /** Valeur interpretee (Float.toString / Double.toString cote Java). */
+  value: string;
+}
+
 export interface StoppedEvent {
   type: "stopped";
   reason: string;
@@ -40,7 +48,7 @@ export interface StoppedEvent {
   instruction?: string;
   expanded?: string;
   registers: Record<string, number>;
-  fp: Record<string, number>;
+  fp: Record<string, FpRegister>;
 }
 
 export interface RegsEvent {
@@ -55,7 +63,7 @@ export interface RegsEvent {
   instruction?: string;
   expanded?: string;
   registers: Record<string, number>;
-  fp: Record<string, number>;
+  fp: Record<string, FpRegister>;
 }
 
 export interface ExecutionErrorEvent {

@@ -2,6 +2,17 @@
 
 Toutes les modifications notables de cette extension sont documentées dans ce
 fichier.
+## [1.3.5] - 2025
+
+### Corrigé
+
+- Affichage des registres virgule flottante dans le panneau de débogage : pour
+  les doubles, la valeur brute 64 bits dépassait la précision des nombres JSON
+  (au-delà de 2^53) et les valeurs « rondes » (2.0, 0.5…) s'affichaient 0. Le
+  pont envoie désormais pour chaque registre FP ses bits bruts en hexadécimal
+  (8 chiffres pour un float, 16 pour un double) et la valeur déjà interprétée,
+  que le panneau affiche directement.
+
 ## [1.3.2] - 2025
 
 Republication de la version 1.3.1 (numéro définitivement réservé sur Open VSX

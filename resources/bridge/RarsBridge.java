@@ -29,6 +29,9 @@
 //   breakpoints {lines:[...]}
 //   stopped {reason, pc, line, file, exitCode, registers:{...}, fp:{...}}
 //   regs {waitingInput, registers:{...}, fp:{...}}   positions pendant l'execution
+//
+// fp est une table nom -> {bits, value} : bits = valeur brute en hexa
+// (8 chiffres pour un float, 16 pour un double), value = valeur interpretee.
 //   executionError {message, reason, pc, line}
 //   regs {registers:{...}, fp:{...}}        positions periodiques en execution continue
 //   output {text, stream:"out"|"err"}
@@ -862,12 +865,28 @@ public class RarsBridge {
         return sb.toString();
     }
 
+    // Registres flottants : RARS 1.6 marque une ecriture simple precision avec
+    // les 32 bits hauts a 0xFFFFFFFF (voir FloatingPointRegisterFile.getValue) ;
+    // sinon la valeur brute 64 bits est un double. On envoie les bits en chaine
+    // hexadecimale (un nombre JSON perdrait sa precision au-dela de 2^53) et la
+    // valeur deja interpretee, prete pour l'affichage du panneau.
     private static String fpRegistersJson() {
         StringBuilder sb = new StringBuilder();
         sb.append('{');
         for (Register r : FloatingPointRegisterFile.getRegisters()) {
             if (sb.length() > 1) sb.append(',');
-            sb.append(Json.str(r.getName())).append(':').append(r.getValue());
+            long raw = r.getValue();
+            String bits;
+            String value;
+            if ((raw & 0xFFFFFFFF00000000L) == 0xFFFFFFFF00000000L) {
+                bits = String.format("%08X", (int) raw);
+                value = Float.toString(Float.intBitsToFloat((int) raw));
+            } else {
+                bits = String.format("%016X", raw);
+                value = Double.toString(Double.longBitsToDouble(raw));
+            }
+            sb.append(Json.str(r.getName())).append(":{\"bits\":\"").append(bits)
+                .append("\",\"value\":").append(Json.str(value)).append('}');
         }
         sb.append('}');
         return sb.toString();

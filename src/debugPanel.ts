@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { FpRegister } from "./rarsBridge";
 
 interface PanelMessage {
   command: "launch" | "continue" | "pause" | "stop" | "step" | "back" | "input" | "openLine" | "speed";
@@ -16,7 +17,7 @@ interface PanelMessage {
  */
 export class RarsDebugPanel implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
-  private lastRegisters: Record<string, number> = {};
+  private lastRegisters: Record<string, number | FpRegister> = {};
   private lastStatus = "";
 
   constructor(
@@ -89,7 +90,7 @@ export class RarsDebugPanel implements vscode.Disposable {
       exitCode?: number;
       terminated?: boolean;
       registers: Record<string, number>;
-      fp: Record<string, number>;
+      fp: Record<string, FpRegister>;
     }
   ): void {
     const previous = this.lastRegisters;
@@ -112,16 +113,21 @@ export class RarsDebugPanel implements vscode.Disposable {
   /** Positions periodiques des registres pendant l'execution continue. */
   updateRegs(
     registers: Record<string, number>,
-    fp: Record<string, number>,
+    fp: Record<string, FpRegister>,
     waitingInput?: boolean,
     position?: { pc?: number; line?: number; instruction?: string; expanded?: string }
   ): void {
     const previous = this.lastRegisters;
     const next = { ...registers, ...fp };
-    const changed: Record<string, number> = {};
+    const changed: Record<string, number | FpRegister> = {};
     for (const [name, value] of Object.entries(next)) {
-      if (previous[name] !== value) {
-        changed[name] = previous[name] ?? value;
+      const prev = previous[name];
+      if (typeof value === "number") {
+        if (prev !== value) {
+          changed[name] = typeof prev === "number" ? prev : value;
+        }
+      } else if (typeof prev !== "object" || prev.bits !== value.bits) {
+        changed[name] = typeof prev === "object" ? prev : value;
       }
     }
     this.lastRegisters = next;
@@ -282,21 +288,25 @@ function webviewScript(): string {
   function fmtDec(v) {
     return String(v);
   }
-  // Les registres FP arrivent en bits bruts (entier non signe 32 bits) : on
-  // reinterprete en float IEEE 754 pour afficher la vraie valeur.
-  function fmtFloat(v) {
-    const view = new DataView(new ArrayBuffer(4));
-    view.setUint32(0, v < 0 ? v + 4294967296 : v, false);
-    const f = view.getFloat32(0, false);
-    if (Number.isInteger(f) && Math.abs(f) < 1e15) return String(f);
-    return String(f);
+  // Registre flottant : le pont envoie {bits, value} (bits bruts en hexa,
+  // valeur deja interpretee en float ou double cote Java — une valeur 64 bits
+  // depasserait la precision des nombres JSON si on la decodait ici).
+  function fpHex(v) {
+    return v.bits;
+  }
+  function sameValue(a, b) {
+    if (b && typeof b === "object") {
+      return a !== undefined && typeof a === "object" && a.bits === b.bits;
+    }
+    return a === b;
   }
   function renderGrid(el, regs, changed) {
     el.innerHTML = "";
     for (const [name, value] of Object.entries(regs)) {
       if (name === "pc") continue;
+      const isFp = value && typeof value === "object";
       const cell = document.createElement("div");
-      cell.className = "cell" + (changed[name] !== undefined && changed[name] !== value ? " changed" : "");
+      cell.className = "cell" + (changed[name] !== undefined && !sameValue(changed[name], value) ? " changed" : "");
       const label = document.createElement("span");
       label.className = "name";
       label.textContent = XNAMES[name] ? name + " (" + XNAMES[name] + ")" : name;
@@ -309,10 +319,10 @@ function webviewScript(): string {
       }
       const hex = document.createElement("span");
       hex.className = "val";
-      hex.textContent = fmtHex(value);
+      hex.textContent = isFp ? fpHex(value) : fmtHex(value);
       const dec = document.createElement("span");
       dec.className = "dec";
-      dec.textContent = name in XNAMES ? fmtDec(value) : fmtFloat(value);
+      dec.textContent = isFp ? value.value : fmtDec(value);
       cell.appendChild(label);
       cell.appendChild(hex);
       cell.appendChild(document.createTextNode("  "));
