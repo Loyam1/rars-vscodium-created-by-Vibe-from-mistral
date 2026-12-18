@@ -2,6 +2,16 @@
 
 VSCodium extension that runs RISC-V assembly programs with RARS.
 
+## Report a bug or suggest an enhancement
+
+Found a bug, a crash, or unexpected behavior? Or do you have an idea for an
+improvement? [Open a GitHub issue to report a bug or suggest an
+enhancement](https://github.com/Loyam1/rars-vscodium-created-by-Vibe-from-mistral/issues/new).
+
+For bugs, if possible include the extension version, your `rars.jar` version,
+your operating system, and steps to reproduce the problem. For enhancements,
+describe the desired behavior and the use case.
+
 ## Status
 
 Execution and debugging of the active `.asm` file:
@@ -84,16 +94,6 @@ settings. Changes are applied live:
 Known limitation: a breakpoint set on the initial instruction triggers only
 after the first instruction (the RARS simulator checks breakpoints after each
 instruction).
-
-## Report a bug or suggest an enhancement
-
-Found a bug, a crash, or unexpected behavior? Or do you have an idea for an
-improvement? [Open a GitHub issue to report a bug or suggest an
-enhancement](https://github.com/Loyam1/rars-vscodium-created-by-Vibe-from-mistral/issues/new).
-
-For bugs, if possible include the extension version, your `rars.jar` version,
-your operating system, and steps to reproduce the problem. For enhancements,
-describe the desired behavior and the use case.
 
 ## Development
 

@@ -2,6 +2,16 @@
 
 Extension VSCodium qui lance des programmes RISC-V avec RARS.
 
+## Signaler un probleme ou proposer une amelioration
+
+Un bug, un crash ou un comportement inattendu ? Une idee d'amelioration ?
+[Ouvrez une issue GitHub pour signaler un bug ou proposer une
+amelioration](https://github.com/Loyam1/rars-vscodium-created-by-Vibe-from-mistral/issues/new).
+
+Pour un bug, precisez si possible la version de l'extension, celle de `rars.jar`,
+votre systeme d'exploitation et les etapes pour reproduire le probleme. Pour une
+amelioration, decrivez le comportement souhaite et le cas d'usage.
+
 ## Statut
 
 Execution et debogage du fichier `.asm` actif :
@@ -86,16 +96,6 @@ Le bouton « Parametres » du panneau de debogage ouvre les reglages filtrés su
 Limites connues : un point d'arret pose sur l'instruction de depart ne
 declenche qu'apres la premiere instruction (le simulateur de RARS verifie les
 points d'arret apres chaque instruction).
-
-## Signaler un probleme ou proposer une amelioration
-
-Un bug, un crash ou un comportement inattendu ? Une idee d'amelioration ?
-[Ouvrez une issue GitHub pour signaler un bug ou proposer une
-amelioration](https://github.com/Loyam1/rars-vscodium-created-by-Vibe-from-mistral/issues/new).
-
-Pour un bug, precisez si possible la version de l'extension, celle de `rars.jar`,
-votre systeme d'exploitation et les etapes pour reproduire le probleme. Pour une
-amelioration, decrivez le comportement souhaite et le cas d'usage.
 
 ## Developpement
 
