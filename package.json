@@ -2,7 +2,7 @@
   "name": "rars-vscodium",
   "displayName": "RARS for VSCodium",
   "description": "Execute RISC-V assembly with RARS from VSCodium.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "publisher": "Loyam1",
   "license": "MIT",
   "repository": {
@@ -124,12 +124,12 @@
           "group": "navigation@3"
         },
         {
-          "command": "rarsVscodium.debugStep",
+          "command": "rarsVscodium.debugContinue",
           "when": "rarsVscodium.sessionActive",
           "group": "navigation@4"
         },
         {
-          "command": "rarsVscodium.debugContinue",
+          "command": "rarsVscodium.debugStep",
           "when": "rarsVscodium.sessionActive",
           "group": "navigation@5"
         },
@@ -176,6 +176,96 @@
           "type": "string",
           "default": "java",
           "description": "Executable Java (11 minimum) utilise pour lancer le pont de debogage."
+        },
+        "rarsVscodium.debug.registerValueFormat": {
+          "type": "string",
+          "enum": ["both", "hex", "decimal"],
+          "enumDescriptions": [
+            "Hexadecimal et decimal.",
+            "Hexadecimal uniquement.",
+            "Decimal uniquement."
+          ],
+          "default": "both",
+          "description": "Panneau de debogage : format des valeurs des registres entiers."
+        },
+        "rarsVscodium.debug.registerNumbering": {
+          "type": "string",
+          "enum": ["both", "abi", "x"],
+          "enumDescriptions": [
+            "Nom ABI et numero xN (ex. « t0 (x5) »).",
+            "Nom ABI uniquement (ex. « t0 »).",
+            "Numero xN uniquement (ex. « x5 »)."
+          ],
+          "default": "both",
+          "description": "Panneau de debogage : noms affiches pour les registres entiers."
+        },
+        "rarsVscodium.debug.registerOrder": {
+          "type": "string",
+          "enum": ["xNumber", "abiGroups"],
+          "enumDescriptions": [
+            "Dans l'ordre des numeros x0 a x31 (ordre RARS).",
+            "Groupe par usage : zero, ra, sp, gp, tp, puis t0-t6, puis a0-a7, puis s0-s11."
+          ],
+          "default": "xNumber",
+          "description": "Panneau de debogage : ordre d'affichage des registres entiers."
+        },
+        "rarsVscodium.debug.fpValueFormat": {
+          "type": "string",
+          "enum": ["both", "bits", "value"],
+          "enumDescriptions": [
+            "Bits bruts et valeur interpretee.",
+            "Bits bruts uniquement.",
+            "Valeur interpretee uniquement."
+          ],
+          "default": "both",
+          "description": "Panneau de debogage : format des registres virgule flottante."
+        },
+        "rarsVscodium.debug.showFloatingPoint": {
+          "type": "boolean",
+          "default": true,
+          "description": "Panneau de debogage : afficher la section des registres virgule flottante."
+        },
+        "rarsVscodium.debug.showCurrentInstruction": {
+          "type": "boolean",
+          "default": true,
+          "description": "Panneau de debogage : afficher l'instruction courante (PC) au-dessus des registres."
+        },
+        "rarsVscodium.debug.showRegisterLabels": {
+          "type": "boolean",
+          "default": true,
+          "description": "Panneau de debogage : afficher les etiquettes des registres extraites des commentaires (en survol), ex. « # t0=\\\"compteur\\\" »."
+        },
+        "rarsVscodium.debug.highlightChanged": {
+          "type": "boolean",
+          "default": true,
+          "description": "Panneau de debogage : surligner les registres dont la valeur vient de changer."
+        },
+        "rarsVscodium.debug.showMemory": {
+          "type": "boolean",
+          "default": true,
+          "description": "Panneau de debogage : afficher la section Memoire."
+        },
+        "rarsVscodium.debug.memoryHexAddresses": {
+          "type": "boolean",
+          "default": false,
+          "description": "Panneau de debogage, memoire : adresses en hexadecimal (valeur initiale de la case du panneau)."
+        },
+        "rarsVscodium.debug.memoryHexValues": {
+          "type": "boolean",
+          "default": false,
+          "description": "Panneau de debogage, memoire : valeurs en hexadecimal (valeur initiale de la case du panneau)."
+        },
+        "rarsVscodium.debug.memoryShowAscii": {
+          "type": "boolean",
+          "default": false,
+          "description": "Panneau de debogage, memoire : afficher le contenu ASCII (valeur initiale de la case du panneau)."
+        },
+        "rarsVscodium.debug.memoryDefaultSegment": {
+          "type": "string",
+          "enum": ["data", "extern", "heap", "gp", "sp", "text", "mmio"],
+          "enumDescriptions": [".data", ".extern", "heap", "gp", "sp", ".text", "MMIO"],
+          "default": "data",
+          "description": "Panneau de debogage, memoire : categorie affichee a l'ouverture du panneau."
         }
       }
     }

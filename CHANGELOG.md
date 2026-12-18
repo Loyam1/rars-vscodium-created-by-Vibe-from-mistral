@@ -1,93 +1,112 @@
 # Changelog
 
-Toutes les modifications notables de cette extension sont documentées dans ce
-fichier.
+All notable changes to this extension are documented in this file.
+
+## [1.5.0] - 2026-12-18
+
+### Added
+
+- Debug panel settings, accessible from the panel's **Settings** button and
+  applied live:
+  - integer register values in hexadecimal, decimal, or both;
+  - ABI names, register numbers, or both;
+  - register order by number or ABI usage groups;
+  - floating-point register raw bits, interpreted value, or both;
+  - toggles for the floating-point registers, current instruction, register
+    labels, changed-value highlighting, and memory section;
+  - initial memory display options: hexadecimal addresses and values, ASCII,
+    and default memory segment.
+
+### Fixed
+
+- Dynamic register labels now become active only after their defining line has
+  been executed, rather than appearing as soon as the debugger reaches that
+  line.
+
 ## [1.4.0] - 2026
 
-### Ajouté
+### Added
 
-- Section « Mémoire » dans le panneau de débogage, inspirée de la fenêtre
-  « Data Segment » de RARS : table d'adresses et de mots de 32 bits
-  (little-endian) avec colonne d'adresse et 4 colonnes de valeurs ;
-- Sélecteur de catégorie de mémoire : `.data`, `.extern`, `heap`, `gp`, `sp`,
-  `.text`, `MMIO` — pour `gp` et `sp`, la fenêtre est ancrée sur la valeur
-  courante du registre (la valeur la plus récemment empilée apparaît en
-  première ligne) ;
-- Options d'affichage par cases à cocher : adresses hexadécimales, valeurs
-  hexadécimales, ASCII (4 caractères par cellule) ;
-- Suivi de la mémoire au fur et à mesure de l'exécution : lecture possible
-  pendant l'exécution continue côté pont (sans échange d'instance mémoire) et
-  rafraîchissement périodique côté panneau, avec conservation de la position
-  de défilement ;
-- Registres entiers et flottants affichés côte à côte lorsque le panneau est
-  élargi ;
-- Section « Mémoire » ouverte par défaut.
+- **Memory** section in the debug panel, inspired by RARS's **Data Segment**
+  window: address and 32-bit word table (little-endian) with an address column
+  and four value columns;
+- Memory category selector: `.data`, `.extern`, `heap`, `gp`, `sp`, `.text`,
+  `MMIO` — for `gp` and `sp`, the view is anchored on the register's current
+  value (the most recently pushed value appears on the first row);
+- Display options via checkboxes: hexadecimal addresses, hexadecimal values,
+  ASCII (four characters per cell);
+- Memory tracking throughout execution: reading remains possible during
+  continuous execution on the bridge side (without exchanging a memory
+  instance), with periodic panel refreshes and scroll position preservation;
+- Integer and floating-point registers displayed side by side when the panel
+  is widened;
+- **Memory** section open by default.
 
 ## [1.3.5] - 2025
 
-### Corrigé
+### Fixed
 
-- Affichage des registres virgule flottante dans le panneau de débogage : pour
-  les doubles, la valeur brute 64 bits dépassait la précision des nombres JSON
-  (au-delà de 2^53) et les valeurs « rondes » (2.0, 0.5…) s'affichaient 0. Le
-  pont envoie désormais pour chaque registre FP ses bits bruts en hexadécimal
-  (8 chiffres pour un float, 16 pour un double) et la valeur déjà interprétée,
-  que le panneau affiche directement.
+- Floating-point register display in the debug panel: for doubles, the raw
+  64-bit value exceeded JSON number precision (beyond 2^53), and round values
+  (2.0, 0.5...) displayed as 0. The bridge now sends each floating-point
+  register's raw bits in hexadecimal (8 digits for a float, 16 for a double)
+  and the interpreted value, which the panel displays directly.
 
 ## [1.3.2] - 2025
 
-Republication de la version 1.3.1 (numéro définitivement réservé sur Open VSX
-après suppression) : aucun changement fonctionnel, contenu identique à la
-1.3.1.
+Republished version 1.3.1 (the number was permanently reserved on Open VSX
+after deletion): no functional changes, identical content to 1.3.1.
 
 ## [1.3.1] - 2025
 
-### Corrigé
+### Fixed
 
-- URL du dépôt dans `package.json` (renvoi vers le dépôt GitHub actuel).
+- Repository URL in `package.json` (now points to the current GitHub
+  repository).
 
 ## [1.3.0] - 2025
 
-### Ajouté
+### Added
 
-- Ce fichier `CHANGELOG.md`, qui documente désormais toutes les modifications
-  notables de l'extension version par version ;
-- Signalement des problèmes : en cas d'erreur d'exécution, un message avec un
-  bouton ouvre directement la création d'une nouvelle issue GitHub (URL aussi
-  renseignée dans le champ `bugs` de `package.json` et dans le README).
+- This `CHANGELOG.md`, which now documents all notable extension changes by
+  version;
+- Issue reporting: when an execution error occurs, a message with a button
+  opens a new GitHub issue directly (URL also set in the `bugs` field of
+  `package.json` and in the README).
 
 ## [1.2.2]
 
-### Modifié
+### Changed
 
-- Suppression du bouton interface graphique ;
-- Correctifs sur le pont de débogage et le panneau.
+- Removed the graphical interface button;
+- Fixes to the debug bridge and panel.
 
 ## [1.2.1]
 
-### Corrigé
+### Fixed
 
-- Correctifs divers.
+- Miscellaneous fixes.
 
 ## [1.2.0]
 
-### Ajouté
+### Added
 
-- Exécution et débogage via le pont Java (`resources/bridge/RarsBridge.java`) ;
-- Auto-complétion des instructions RISC-V avec arguments en texte fantôme ;
-- Étiquettes de registres dynamiques via commentaires (`# t0="compteur"`) ;
-- Balise `# @pause` pour marquer une pause dans l'exécution.
+- Execution and debugging through the Java bridge
+  (`resources/bridge/RarsBridge.java`);
+- RISC-V instruction autocompletion with ghost-text arguments;
+- Dynamic register labels through comments (`# t0="compteur"`);
+- `# @pause` tag to mark a pause in execution.
 
 ## [1.1.0]
 
-### Modifié
+### Changed
 
-- Fermer le panneau de débogage termine la session.
+- Closing the debug panel ends the session.
 
 ## [1.0.0]
 
-### Ajouté
+### Added
 
-- Première publication : exécution du fichier `.asm` actif avec RARS depuis
-  VSCodium, plateau de débogage (Lancer/Arrêter, Continuer/Pause, Pas-à-pas),
-  points d'arrêt, sortie du programme capturée.
+- First release: execution of the active `.asm` file with RARS from VSCodium,
+  debug controls (Launch/Stop, Continue/Pause, Step), breakpoints, and captured
+  program output.

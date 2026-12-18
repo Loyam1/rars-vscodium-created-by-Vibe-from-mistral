@@ -1,98 +1,116 @@
 # RARS for VSCodium
 
-Extension VSCodium qui lance des programmes RISC-V avec RARS.
+VSCodium extension that runs RISC-V assembly programs with RARS.
 
-## Statut
+## Status
 
-Execution et debogage du fichier `.asm` actif :
+Execution and debugging of the active `.asm` file:
 
-- « Executer le fichier actif » : assemble puis execute via le pont Java, les
- sorties du programme s'affichent dans le terminal « RARS (execution) » ; les
- reponses aux syscalls de lecture (5, 8, 12...) se tapent dans ce terminal,
- Ctrl+C arrete l'execution ;
-- affichage des registres entiers et virgule flottante dans un panneau webview,
- avec les valeurs modifiees mises en evidence ;
-- pas-a-pas instruction par instruction, reprise, pause, arret, pas-a-pas
- arriere (historique RARS) ;
-- points d'arret posables a la souris, avec marqueur dans la gouttiere ;
-- sortie du programme (stdout/stderr) capturee dans le terminal et le canal
- de sortie « RARS » ;
-- surbrillance de la ligne courante dans l'editeur ;
-- auto-completion des instructions RISC-V : n'insere que la commande, les
- arguments attendus s'affichent en texte fantome tant qu'ils ne sont pas
- ecrits, et le survol d'une commande montre son role et ses arguments ;
-- etiquettes de registres dynamiques : un commentaire
- `li t0,0 # t0="compteur"` attache « compteur » a t0 pendant le debogage ;
- la definition s'active quand l'execution atteint sa ligne, se met a jour a
- chaque pas (avant comme arriere) et s'affiche en survol dans l'editeur et le
- panneau. Les registres flottants sont couverts (`ft0`, `fs3`, `fa2` ou
- `f0`-`f31`). A la fin de l'execution, la derniere attribution de chaque
- registre reste active en survol ;
-- balise `# @pause` : un commentaire contenant `@pause` (une ou plusieurs
- lignes) met l'execution en pause a son passage, avec une pastille ambre dans
- la gouttiere ; le panneau affiche « pause (balise @pause) ». La balise est
- prise en compte a l'assemblage (relocalisez-la avec Lancer ou F5 apres
- edition).
+- **Run active file**: assembles and executes the program through the Java
+  bridge; program output appears in the **RARS (execution)** terminal. Input
+  for read syscalls (5, 8, 12...) is typed in this terminal, and Ctrl+C stops
+  execution;
+- integer and floating-point registers are displayed in a webview panel, with
+  changed values highlighted;
+- instruction-by-instruction stepping, continue, pause, stop, and backward
+  stepping (RARS history);
+- breakpoints can be toggled with the mouse, with a marker in the gutter;
+- program output (stdout/stderr) is captured in the terminal and the **RARS**
+  output channel;
+- the current line is highlighted in the editor;
+- RISC-V instruction autocompletion: only the command is inserted, expected
+  arguments appear as ghost text until written, and hovering a command shows
+  its purpose and arguments;
+- dynamic register labels: a comment such as `li t0,0 # t0="compteur"` attaches
+  **compteur** to `t0` during debugging. The label becomes active after its
+  line has executed, updates on every step (forward and backward), and appears
+  on hover in the editor and panel. Floating-point registers are supported
+  (`ft0`, `fs3`, `fa2`, or `f0`-`f31`). After execution ends, the last
+  assignment of each register remains active on hover;
+- `# @pause` tag: a comment containing `@pause` (one or more lines) pauses
+  execution when reached, with an amber marker in the gutter. The panel displays
+  **pause (@pause tag)**. The tag is applied during assembly, so run it again
+  with **Launch** or F5 after editing;
+- memory panel inspired by RARS's **Data Segment** window: 32-bit words in
+  little-endian format, category selector (`.data`, `.extern`, `heap`, `gp`,
+  `sp`, `.text`, `MMIO`), hexadecimal address/value options, ASCII display,
+  and live updates during execution.
 
-Le mode debogage fonctionne via un pont Java (`resources/bridge/RarsBridge.java`)
-qui pilote directement l'API de `rars.jar` (assembleur RISCVprogram, simulateur
-`Simulator`) : rien ne depend d'automatismes sur la fenêtre de RARS. Le pont est
-lance en mode « single-file source launcher », il est donc compile a l'execution
-par la JVM — aucun fichier `.class` a maintenir.
+Debugging works through a Java bridge (`resources/bridge/RarsBridge.java`)
+that drives the `rars.jar` API directly (`RISCVprogram` assembler and
+`Simulator` simulator): nothing depends on automation of the RARS window. The
+bridge runs in Java's single-file source launcher mode, so it is compiled at
+execution time by the JVM and no `.class` files need to be maintained.
 
-## Prerequis
+## Prerequisites
 
-- Java 11 ou plus recent (le pont utilise le lancement de source Java) ;
-- Node.js et npm (uniquement pour compiler l'extension) ;
-- un fichier `rars.jar` (teste avec RARS 1.6).
+- Java 11 or later (the bridge uses the Java source launcher);
+- Node.js and npm (only to compile the extension);
+- an `rars.jar` file (tested with RARS 1.6).
 
-Dans les reglages VSCodium, renseignez :
+In VSCodium settings, configure:
 
-- `rarsVscodium.jarPath` : chemin (absolu ou relatif au workspace) de `rars.jar`.
- Pour tester avec le projet voisin : `../calculatrice-risc-V/rars1_6.jar` ;
-- `rarsVscodium.javaPath` : executable Java (defaut `java`).
+- `rarsVscodium.jarPath`: absolute path or workspace-relative path to
+  `rars.jar`. To test with the neighboring project:
+  `../calculatrice-risc-V/rars1_6.jar`;
+- `rarsVscodium.javaPath`: Java executable (default `java`).
 
-## Commandes
+## Debug panel settings
+
+The **Settings** button in the debug panel opens the filtered `rarsVscodium.debug`
+settings. Changes are applied live:
+
+- `registerValueFormat`: integer values in hexadecimal, decimal, or both;
+- `registerNumbering`: ABI names, register numbers, or both;
+- `registerOrder`: register order by number (`x0` to `x31`) or ABI usage groups;
+- `fpValueFormat`: floating-point raw bits, interpreted value, or both;
+- `showFloatingPoint`, `showCurrentInstruction`, `showRegisterLabels`,
+  `highlightChanged`, and `showMemory`: section and information visibility;
+- `memoryHexAddresses`, `memoryHexValues`, `memoryShowAscii`, and
+  `memoryDefaultSegment`: initial memory panel display options.
+
+## Commands
 
 - `RARS: Executer le fichier actif`
 - `RARS: Choisir le fichier JAR`
-- `RARS: Deboguer le fichier actif` — assemble puis ouvre le panneau de debogage
+- `RARS: Deboguer le fichier actif` — assembles and opens the debug panel
 - `RARS: Pas a pas (instruction suivante)` — F10
-- `RARS: Continuer l'execution` — F5 (les raccourcis ne sont actifs que
- pendant une session de debogage)
+- `RARS: Continuer l'execution` — F5 (shortcuts are active only during a debug
+  session)
 - `RARS: Pause`
-- `RARS: Arreter la session de debogage` — Maj+F5
-- `RARS: Basculer un point d'arret sur cette ligne` — clic droit dans l'editeur
+- `RARS: Arreter la session de debogage` — Shift+F5
+- `RARS: Basculer un point d'arret sur cette ligne` — right-click in the editor
 
-Limites connues : un point d'arret pose sur l'instruction de depart ne
-declenche qu'apres la premiere instruction (le simulateur de RARS verifie les
-points d'arret apres chaque instruction).
+Known limitation: a breakpoint set on the initial instruction triggers only
+after the first instruction (the RARS simulator checks breakpoints after each
+instruction).
 
-## Signaler un probleme
+## Report a bug or suggest an enhancement
 
-Un bug, un crash ou un comportement inattendu ? Ouvrez une issue :
+Found a bug, a crash, or unexpected behavior? Or do you have an idea for an
+improvement? [Open a GitHub issue to report a bug or suggest an
+enhancement](https://github.com/Loyam1/rars-vscodium-created-by-Vibe-from-mistral/issues/new).
 
-https://github.com/Loyam1/rars-vscodium-created-by-Vibe-from-mistral/issues/new
+For bugs, if possible include the extension version, your `rars.jar` version,
+your operating system, and steps to reproduce the problem. For enhancements,
+describe the desired behavior and the use case.
 
-Precisez si possible la version de l'extension, celle de `rars.jar`, votre
-systeme d'exploitation et les etapes pour reproduire le probleme.
-
-## Developpement
+## Development
 
 ```powershell
 npm install
 npm run compile
 ```
 
-Ouvrez ensuite ce dossier dans VSCodium et utilisez `F5` pour lancer une fenetre
-de test de l'extension.
+Then open this folder in VSCodium and press F5 to launch an extension
+development host.
 
-Test rapide du pont hors VSCodium (depuis le dossier de l'extension) :
+Quick bridge test outside VSCodium (from the extension folder):
 
 ```bash
-printf 'AS <chemin absolu du fichier.asm>\nBP 5 1\nCONT\nSTEP\nCONT\nQUIT\n' | \
-  java -cp <chemin de rars.jar> resources/bridge/RarsBridge.java
+printf 'AS <absolute path to file.asm>\nBP 5 1\nCONT\nSTEP\nCONT\nQUIT\n' | \
+  java -cp <path to rars.jar> resources/bridge/RarsBridge.java
 ```
 
-Chaque evenement est une ligne JSON sur stdout : `assembleOk`, `assembleErrors`,
-`breakpoints`, `stopped` (registres, PC, ligne courante), `output`, `error`.
+Each event is a JSON line on stdout: `assembleOk`, `assembleErrors`,
+`breakpoints`, `stopped` (registers, PC, current line), `output`, `error`.

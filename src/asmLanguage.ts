@@ -234,9 +234,11 @@ export function parseRegisterDefinitions(
 
 /**
  * Etiquettes actives a la ligne d'execution donnee : pour chaque registre, la
- * derniere definition placee a ou avant currentLine — les etiquettes se
- * definissent donc petit a petit pendant le debogage, et reviennent en
- * arriere avec le pas-a-pas arriere.
+ * derniere definition placee STRICTEMENT AVANT currentLine. Quand RARS s'arrete
+ * sur une ligne, celle-ci n'est pas encore executee (le PC pointe l'instruction
+ * suivante) : une definition ne doit apparaitre qu'une fois sa ligne passee.
+ * Les etiquettes se definissent donc ligne executee apres ligne executee
+ * pendant le debogage, et reviennent en arriere avec le pas-a-pas arriere.
  */
 export function activeLabels(
   definitions: Map<string, RegisterDefinition[]>,
@@ -246,7 +248,7 @@ export function activeLabels(
   for (const [register, list] of definitions) {
     let active: RegisterDefinition | undefined;
     for (const def of list) {
-      if (def.line <= currentLine) {
+      if (def.line < currentLine) {
         active = def;
       }
     }

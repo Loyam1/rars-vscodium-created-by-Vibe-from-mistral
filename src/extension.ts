@@ -627,8 +627,9 @@ class RarsSession implements vscode.Disposable {
 
   /**
    * Envoie au panneau les etiquettes de registres actives a la ligne
-   * d'execution : la derniere definition « t0="compteur" » placee a ou avant
-   * cette ligne. Met aussi a jour la position utilisee par les survols.
+   * d'execution : la derniere definition « t0="compteur" » placee strictement
+   * avant cette ligne (sa ligne a deja ete executee). Met aussi a jour la
+   * position utilisee par les survols.
    */
   private pushRegisterLabels(): void {
     setExecutionPosition(this.mainFile, this.executionLine);
